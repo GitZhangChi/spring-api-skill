@@ -1,33 +1,100 @@
-# spring-api-skill
+# Spring API Skill
 
-Inspect Spring MVC and WebFlux routes and generate JSON or Chinese Markdown from Java source.
+**English** · [简体中文](README.zh-CN.md)
 
-扫描 Java 源码，列出路由、请求参数和嵌套响应字段。无需编译，也无需启动服务。
+**Which controller handles `GET /api/books/{id}`, and what does it return?** Scan Spring MVC and WebFlux source with a Python CLI. Get a route list, machine-readable JSON or a Chinese Markdown draft without compiling Java or starting a service.
 
-## Quick start · 快速开始
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)](scripts/java_endpoints.py) [![MIT](https://img.shields.io/badge/license-MIT-24734B)](LICENSE) [![Agent Skill](https://img.shields.io/badge/Agent-SKILL.md-6741A5)](SKILL.md)
 
-Python 3.10+ · Standard library only
+| Command | Use it to | Output |
+| --- | --- | --- |
+| `list` | Find handlers across a repository | File, HTTP verb, path and method |
+| `parse` | Inspect a single endpoint | JSON array with request parameters and response fields |
+| `md` | Draft an API reference for review | One Markdown file per endpoint |
+
+## Quick start
+
+Use Python 3.10+ and Bash or Zsh. The Python scripts use only the standard library.
 
 ~~~sh
 git clone https://github.com/GitZhangChi/spring-api-skill.git
 cd spring-api-skill
-python3 scripts/java_endpoints.py list ./my-service
-python3 scripts/java_endpoints.py parse ./my-service ItemController#list
-python3 scripts/java_endpoints.py md ./my-service ItemController -o ./docs/items
 ~~~
 
-Replace ItemController and list with names from your project. Use a fresh output directory. Static inference can miss lambdas, multiple mapping paths, nested classes and generic substitutions. Verify examples and TODOs before sharing. Kotlin is unsupported.
+Try a tiny controller and DTO in a temporary folder. The scanner only needs the source text, so this demo skips imports and a build file.
 
-请用项目中的类名和方法名替换示例。生成文档前选择空目录，核对泛型、多个映射路径和推断字段。
+~~~sh
+demo=$(mktemp -d)
+cat > "$demo/BookController.java" <<'JAVA'
+@RestController
+@RequestMapping("/api/books")
+public class BookController {
+    @GetMapping("/{id}")
+    public Book find(@PathVariable("id") Long id) { return null; }
+}
+JAVA
+cat > "$demo/Book.java" <<'JAVA'
+public class Book {
+    /** Display title */
+    @NotBlank private String title;
+}
+JAVA
+python3 scripts/java_endpoints.py list "$demo"
+python3 scripts/java_endpoints.py parse "$demo" 'BookController#find'
+python3 scripts/java_endpoints.py md "$demo" BookController -o "$demo/docs"
+~~~
 
-## Agent skill · 安装
+The route list shows which Java method to inspect.
 
-Clone this repository into your agent's skills directory under the name **spring-api-skill**. The entry point is [SKILL.md](SKILL.md). Keep the scripts directory beside it.
+~~~text
+BookController.java
+    GET      /api/books/{id}                                    find
+~~~
 
-也可以直接使用命令行。以下离线测试无需账号或网络。
+The first entry in `returnFields` combines the Java type, `@NotBlank` and the Javadoc comment.
+
+~~~json
+{"name": "title", "type": "String", "required": true, "desc": "Display title"}
+~~~
+
+Open the printed file under `$demo/docs` to review the generated tables and example payload.
+
+## Scan a Spring Boot repository
+
+Point the scanner at the common root of your Java modules. Replace the example controller and method with names from `list`. Use a new output folder because `md` replaces files with matching names.
+
+~~~sh
+repo=../my-service
+python3 scripts/java_endpoints.py list "$repo"
+python3 scripts/java_endpoints.py parse "$repo" 'ItemController#find' > endpoint.json
+python3 scripts/java_endpoints.py md "$repo" ItemController \
+  --base-url https://api.example.org --author "API team" -o "$(mktemp -d)"
+~~~
+
+## How much can you infer from source?
+
+- **Routing.** The [parser](scripts/java_endpoints.py) handles annotated controllers and common WebFlux `RouterFunction` chains with handler method references. Lambda handlers can leave payload details unresolved.
+- **Models.** It follows DTOs, inherited fields and common wrappers such as `Mono` and `ResponseEntity`. Check generic type arguments, inner classes and duplicate class names manually.
+- **Missing routes.** The index skips paths containing `test`, `target`, `build` or `.git`. Kotlin is unsupported. Multiple paths on one mapping may yield only the first.
+- **Before sharing.** Review every TODO, example, authentication rule and error code against the actual service. JSON follows this tool's own schema.
+
+## Use as an agent skill
+
+For agents that read [SKILL.md](SKILL.md), install the whole repository. This example uses the user skills directory. If you already cloned the project, you can link that folder instead. Keep `scripts/` alongside the skill.
+
+~~~sh
+mkdir -p "$HOME/.agents/skills"
+git clone https://github.com/GitZhangChi/spring-api-skill.git "$HOME/.agents/skills/spring-api-skill"
+~~~
+
+> Scan `../catalog` for the handler of `GET /api/books/{id}`. Show the response fields, flag unresolved types and leave the repository unchanged.
+
+## Tests and feedback
 
 ~~~sh
 python3 scripts/test_java_endpoints.py
 ~~~
 
-[MIT](LICENSE) © GitZhangChi
+[Open an issue](https://github.com/GitZhangChi/spring-api-skill/issues/new) with your OS, Python version and a minimal controller and DTO that reproduce the issue. Remove private data first.
+
+If this saved you time, a GitHub star helps others find the project. · [MIT](LICENSE) © GitZhangChi
